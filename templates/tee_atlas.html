@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TEE Cross-Section Atlas</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #060d1f; color: #e2e8f0; }
+    body { font-family: 'Courier New', monospace; overflow-x: hidden; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #060d1f; }
+    ::-webkit-scrollbar-thumb { background: #1e2d45; border-radius: 2px; }
+    button { font-family: 'Courier New', monospace; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    const ZONE_META = {
+      UE:  { label: "Upper Esophageal",  depth: "20–25 cm", color: "#a855f7", glow: "#7c3aed40" },
+      ME:  { label: "Mid-Esophageal",    depth: "30–35 cm", color: "#22d3ee", glow: "#0891b240" },
+      TG:  { label: "Transgastric",      depth: "40–45 cm", color: "#fbbf24", glow: "#d9770640" },
+      DTG: { label: "Deep Transgastric", depth: "45–50 cm", color: "#f87171", glow: "#dc262640" },
+    };
+
+    const VIEWS = [
+      { id:"ue-arch-lax", zone:"UE", name:"Aortic Arch LAX", angle:"0°", depth:"20–25",
+        structures:["Aortic arch","Innominate artery","Left carotid artery","Left subclavian artery","Descending aorta origin"],
+        clinicalUse:"Atherosclerosis burden grading, aortic dissection flap identification, IABP/cannula placement confirmation, arch aneurysm measurement" },
+      { id:"ue-arch-sax", zone:"UE", name:"Aortic Arch SAX", angle:"90°", depth:"20–25",
+        structures:["Aortic arch (cross-section)","Main pulmonary artery","Left pulmonary artery"],
+        clinicalUse:"Arch diameter measurement, atheroma grading (Katz classification), PFO bubble study" },
+      { id:"me-4c", zone:"ME", name:"Four Chamber", angle:"0–20°", depth:"30–35",
+        structures:["LA","RA","LV","RV","Mitral valve","Tricuspid valve","IAS","IVS","LAA"],
+        clinicalUse:"Global biventricular function, RWMA (LAD/RCA territories), MV and TV pathology, ASD/PFO, IAS aneurysm, cardiac tamponade assessment" },
+      { id:"me-comm", zone:"ME", name:"Mitral Commissural", angle:"60°", depth:"30–35",
+        structures:["MV A1, A2, A3 scallops","MV P1, P2, P3 scallops","Anterolateral commissure","Posteromedial commissure","LV","LA"],
+        clinicalUse:"Scallop-specific MR jet origin, MVP segment identification, SAM, commissural fusion in MS, TEER/repair planning" },
+      { id:"me-2c", zone:"ME", name:"Two Chamber", angle:"90°", depth:"30–35",
+        structures:["LV","LA","Mitral valve","LAA","LV anterior wall","LV inferior wall","LV apex"],
+        clinicalUse:"LV inferior/anterior RWMA (RCA/LAD), LAA thrombus exclusion, biplane LVEF calculation with ME LAX" },
+      { id:"me-lax", zone:"ME", name:"Long Axis", angle:"120–135°", depth:"30–35",
+        structures:["LV","LA","LVOT","Aortic valve","Aortic root","Mitral valve","Posterior LV wall","Anterior septum"],
+        clinicalUse:"LVOT diameter (TAVR sizing), AV morphology, MV SAM, LVOTO gradient, aortic root dimensions" },
+      { id:"me-av-sax", zone:"ME", name:"AV Short Axis", angle:"30–60°", depth:"30–35",
+        structures:["AV — NCC, LCC, RCC leaflets","RVOT","Tricuspid valve","Main pulmonary artery","IAS","Coronary ostia"],
+        clinicalUse:"AV leaflet morphology (bicuspid vs tricuspid), planimetric AVA, AV vegetation, RVOT obstruction, coronary anatomy" },
+      { id:"me-av-lax", zone:"ME", name:"AV Long Axis", angle:"120–160°", depth:"30–35",
+        structures:["Aortic valve","LVOT","Aortic root","Sinuses of Valsalva","Sinotubular junction","Ascending aorta","LA"],
+        clinicalUse:"Aortic root/annulus measurement, AR severity (EROA, vena contracta), LVOTO, aortic dissection, annular Ca++ for TAVR" },
+      { id:"me-bicaval", zone:"ME", name:"Bicaval", angle:"80–110°", depth:"30–35",
+        structures:["RA","LA","SVC","IVC","IAS","Eustachian valve","Coronary sinus ostium","RAA"],
+        clinicalUse:"ASD secundum sizing/rim assessment, PFO/bubble study, IVC and SVC cannula positioning, IAS aneurysm, RA mass" },
+      { id:"me-rv-io", zone:"ME", name:"RV Inflow-Outflow", angle:"60–90°", depth:"30–35",
+        structures:["RV","RA","Tricuspid valve","RVOT","Pulmonic valve","Main pulmonary artery","IAS"],
+        clinicalUse:"TV pathology, TR severity, RVOT/PV stenosis, pulmonary HTN, RV systolic function, RV mass or thrombus" },
+      { id:"me-ao-sax", zone:"ME", name:"Ascending Aorta SAX", angle:"0°", depth:"25–30",
+        structures:["Ascending aorta","Superior vena cava","Main pulmonary artery","Right pulmonary artery"],
+        clinicalUse:"Ascending aorta dissection/sizing, PA dilation (pulmonary HTN), aortic cannula visualization, RPA thrombus" },
+      { id:"me-ao-lax", zone:"ME", name:"Ascending Aorta LAX", angle:"90–110°", depth:"25–30",
+        structures:["Ascending aorta","Right pulmonary artery (cross-section)"],
+        clinicalUse:"Dissection flap confirmation, ascending aorta length measurement, aortic cannula tip position" },
+      { id:"tg-basal-sax", zone:"TG", name:"Basal Short Axis", angle:"0°", depth:"40–45",
+        structures:["MV A1, A2, A3","MV P1, P2, P3","LV basal segments","Chordae tendineae","AL commissure","PM commissure"],
+        clinicalUse:"MV planimetry (MVA in MS), prolapse segment identification from below, commissural fusion, TEER clip positioning" },
+      { id:"tg-mid-sax", zone:"TG", name:"Mid Short Axis", angle:"0°", depth:"40–45",
+        structures:["LV — all 6 mid segments","RV crescent","Anterolateral papillary muscle","Posteromedial papillary muscle","IVS"],
+        clinicalUse:"RWMA by coronary territory (LAD/RCA/Cx), LV EF estimation, papillary muscle ischemia or rupture" },
+      { id:"tg-rv-basal", zone:"TG", name:"RV Basal", angle:"0°", depth:"40–45",
+        structures:["RV body","Tricuspid valve apparatus","RV free wall","IVS","Moderator band"],
+        clinicalUse:"RV free wall hypokinesis, TV subvalvular apparatus, RVAD inflow cannula position" },
+      { id:"tg-2c", zone:"TG", name:"Two Chamber", angle:"90°", depth:"40–45",
+        structures:["LV","LA","Mitral valve","Papillary muscles","Chordae tendineae","LV apex"],
+        clinicalUse:"LV systolic function, MV subvalvular apparatus integrity, apical thrombus, IABP tip position" },
+      { id:"tg-lax", zone:"TG", name:"Long Axis", angle:"90–120°", depth:"40–45",
+        structures:["LV","LVOT","Aortic valve","Ascending aorta","LV apex","Papillary muscles"],
+        clinicalUse:"Optimal LVOT/AV CW Doppler alignment for AS, LVOT VTI for SV/CO, LVOTO gradient, peak aortic velocity" },
+      { id:"tg-rv-inflow", zone:"TG", name:"RV Inflow", angle:"100–120°", depth:"40–45",
+        structures:["RV","RA","Tricuspid valve","Papillary muscles","Chordae tendineae"],
+        clinicalUse:"TV CW Doppler alignment (RVSP via TR), TV pathology, RV diastolic function, RVAD inflow assessment" },
+      { id:"dtg-lax", zone:"DTG", name:"Five Chamber / LAX", angle:"0–20°", depth:"45–50",
+        structures:["LV apex","LV","LVOT","Aortic valve","Ascending aorta","RV (anterior)"],
+        clinicalUse:"Best window for peak aortic CW velocity and LVOT VTI (true parallel alignment through apex). Most accurate AS hemodynamics, LVOTO quantification" },
+    ];
+
+    function ViewSVG({ viewId, zoneColor, h }) {
+      const vb = "0 0 160 120";
+      const bg = <rect width="160" height="120" fill="#06101e" />;
+      const Tx = (x, y, txt, color, fz) => (
+        <text key={`t${x}${y}${txt}`} x={x} y={y} textAnchor="middle" fill={color||"#94a3b8"} fontSize={fz||6} fontFamily="monospace">{txt}</text>
+      );
+      const Ln = (x1,y1,x2,y2,color,lbl,lx,ly,fz) => (
+        <g key={`l${x1}${y1}${x2}${y2}`}>
+          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth="2.5" strokeLinecap="round"/>
+          {lbl && <text x={lx||(x1+x2)/2} y={(ly||(y1+y2)/2)-3} textAnchor="middle" fill={color} fontSize={fz||6} fontFamily="monospace">{lbl}</text>}
+        </g>
+      );
+      const Sep = (x1,y1,x2,y2,dash) => (
+        <line key={`s${x1}${y1}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#2d3f5a" strokeWidth="1.5" strokeDasharray={dash?"4,3":"none"}/>
+      );
+      const DL = (x,y,label) => Tx(x,y,label,zoneColor,7);
+
+      const V = {
+        "ue-arch-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 18 90 Q 16 28 80 20 Q 144 16 148 68" fill="rgba(239,68,68,0.12)" stroke="#ef4444" strokeWidth="13" strokeLinecap="round"/>
+            <path d="M 18 90 Q 16 28 80 20 Q 144 16 148 68" fill="none" stroke="#ef4444" strokeWidth="1.5"/>
+            <line x1="52" y1="32" x2="46" y2="8" stroke="#ef4444" strokeWidth="8" strokeLinecap="round"/>
+            <line x1="80" y1="22" x2="78" y2="5" stroke="#ef4444" strokeWidth="6" strokeLinecap="round"/>
+            <line x1="108" y1="24" x2="110" y2="7" stroke="#ef4444" strokeWidth="5" strokeLinecap="round"/>
+            {Tx(40,7,"Inn.","#fca5a5",6)}{Tx(72,5,"LCA","#fca5a5",6)}{Tx(116,6,"LSC","#fca5a5",6)}
+            {Tx(80,50,"Ao ARCH","#fca5a5",9)}{Tx(20,100,"Desc Ao","#64748b",6)}
+            {DL(80,116,"0° · 20–25 cm")}
+          </svg>
+        ),
+        "ue-arch-sax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <circle cx="70" cy="55" r="30" fill="rgba(239,68,68,0.2)" stroke="#ef4444" strokeWidth="1.8"/>
+            <circle cx="70" cy="55" r="16" fill="rgba(239,68,68,0.08)" stroke="#ef4444" strokeWidth="1" strokeDasharray="3,2"/>
+            {Tx(70,58,"Ao ARCH","#fca5a5",8)}
+            <ellipse cx="122" cy="72" rx="22" ry="14" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(122,75,"MPA","#a5b4fc",7)}
+            {DL(80,116,"90° · 20–25 cm")}
+          </svg>
+        ),
+        "me-4c": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            {Sep(80,8,80,52,true)}{Sep(80,52,80,108)}
+            <path d="M 16 50 Q 12 10 48 8 Q 76 6 78 50 Z" fill="rgba(16,185,129,0.2)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(44,30,"LA","#6ee7b7",10)}
+            <path d="M 82 50 Q 84 8 116 8 Q 148 10 148 50 Z" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" strokeWidth="1.5"/>
+            {Tx(116,30,"RA","#fcd34d",10)}
+            {Ln(16,52,78,52,"#ec4899","MV",47,49,6)}
+            {Ln(82,52,148,52,"#f97316","TV",115,49,6)}
+            <path d="M 16 52 Q 12 88 46 108 Q 66 115 78 95 L 78 52 Z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(45,82,"LV","#93c5fd",10)}
+            <path d="M 82 52 L 82 88 Q 88 108 112 108 Q 138 102 148 78 L 148 52 Z" fill="rgba(139,92,246,0.2)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(115,82,"RV","#c4b5fd",10)}
+            {DL(80,118,"0–20° · 30–35 cm")}
+          </svg>
+        ),
+        "me-comm": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <ellipse cx="80" cy="22" rx="66" ry="17" fill="rgba(16,185,129,0.18)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(80,25,"LA","#6ee7b7",9)}
+            <path d="M 18 55 Q 45 40 80 40 Q 115 40 142 55" fill="none" stroke="#ec4899" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M 18 65 Q 36 76 62 70 Q 80 68 98 70 Q 124 76 142 65" fill="none" stroke="#ec4899" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M 18 55 Q 45 40 80 40 Q 115 40 142 55 L 142 65 Q 124 76 98 70 Q 80 68 62 70 Q 36 76 18 65 Z" fill="rgba(236,72,153,0.1)"/>
+            <line x1="54" y1="44" x2="50" y2="68" stroke="#ec4899" strokeWidth="1" strokeDasharray="2,2"/>
+            <line x1="106" y1="44" x2="110" y2="68" stroke="#ec4899" strokeWidth="1" strokeDasharray="2,2"/>
+            {Tx(35,43,"A1","#ec4899",7)}{Tx(80,38,"A2","#ec4899",7)}{Tx(126,43,"A3","#ec4899",7)}
+            {Tx(35,76,"P1","#f9a8d4",7)}{Tx(80,76,"P2","#f9a8d4",7)}{Tx(126,76,"P3","#f9a8d4",7)}
+            <ellipse cx="80" cy="96" rx="55" ry="17" fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(80,99,"LV","#93c5fd",8)}
+            {DL(80,118,"60° · 30–35 cm")}
+          </svg>
+        ),
+        "me-2c": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 28 50 Q 24 12 80 10 Q 136 10 132 50 Z" fill="rgba(16,185,129,0.2)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(80,32,"LA","#6ee7b7",10)}
+            <path d="M 8 42 Q 6 55 22 58 Q 27 58 28 50" fill="rgba(16,185,129,0.15)" stroke="#10b981" strokeWidth="1"/>
+            {Tx(12,50,"LAA","#6ee7b7",5)}
+            {Ln(28,52,132,52,"#ec4899","MV",80,49,6)}
+            <path d="M 28 52 Q 18 90 52 110 Q 80 120 108 110 Q 140 90 132 52 Z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(80,85,"LV","#93c5fd",11)}
+            {DL(80,118,"90° · 30–35 cm")}
+          </svg>
+        ),
+        "me-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 98 52 Q 104 22 122 16 L 152 16 L 152 52" fill="rgba(239,68,68,0.18)" stroke="#ef4444" strokeWidth="1.5"/>
+            {Tx(132,34,"Ao","#fca5a5",8)}
+            {Ln(96,52,152,52,"#f43f5e","AV",124,49,6)}
+            <path d="M 96 52 Q 98 14 152 12 L 160 52 L 152 52" fill="rgba(16,185,129,0.18)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(148,34,"LA","#6ee7b7",8)}
+            {Ln(14,52,94,52,"#ec4899","MV",54,49,6)}
+            <path d="M 14 52 Q 8 90 48 112 Q 80 120 95 98 L 95 52 Z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(54,84,"LV","#93c5fd",10)}{Tx(112,66,"LVOT","#475569",6)}
+            {DL(80,118,"120–135° · 30–35 cm")}
+          </svg>
+        ),
+        "me-av-sax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 18 58 Q 18 20 56 12 Q 80 6 80 6" fill="none" stroke="#8b5cf6" strokeWidth="13" strokeLinecap="round" opacity="0.25"/>
+            <path d="M 18 58 Q 18 20 56 12 Q 80 6 80 6" fill="none" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(28,28,"RVOT","#c4b5fd",7)}
+            <circle cx="80" cy="62" r="32" fill="rgba(239,68,68,0.15)" stroke="#ef4444" strokeWidth="1.8"/>
+            <line x1="80" y1="62" x2="80" y2="30" stroke="#f43f5e" strokeWidth="2"/>
+            <line x1="80" y1="62" x2="108" y2="79" stroke="#f43f5e" strokeWidth="2"/>
+            <line x1="80" y1="62" x2="52" y2="79" stroke="#f43f5e" strokeWidth="2"/>
+            <path d="M 80 30 Q 108 30 108 79" fill="rgba(239,68,68,0.1)" stroke="#ef4444" strokeWidth="1.5"/>
+            <path d="M 108 79 Q 80 94 52 79" fill="rgba(239,68,68,0.1)" stroke="#ef4444" strokeWidth="1.5"/>
+            <path d="M 52 79 Q 52 30 80 30" fill="rgba(239,68,68,0.1)" stroke="#ef4444" strokeWidth="1.5"/>
+            {Tx(80,24,"NCC","#fca5a5",6)}{Tx(114,85,"RCC","#fca5a5",6)}{Tx(46,85,"LCC","#fca5a5",6)}
+            <ellipse cx="132" cy="36" rx="18" ry="12" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(132,39,"PA","#a5b4fc",7)}
+            {DL(80,118,"30–60° · 30–35 cm")}
+          </svg>
+        ),
+        "me-av-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 62 52 Q 58 26 76 18 L 130 18 Q 146 26 146 52" fill="rgba(239,68,68,0.18)" stroke="#ef4444" strokeWidth="1.5"/>
+            <path d="M 76 18 Q 80 4 104 4 Q 128 4 130 18" fill="rgba(239,68,68,0.1)" stroke="#ef4444" strokeWidth="1"/>
+            {Tx(104,12,"Asc Ao","#fca5a5",7)}{Tx(104,36,"Sinus/STJ","#fca5a5",6)}
+            {Ln(62,52,146,52,"#f43f5e","AV",104,49,7)}
+            <path d="M 10 52 L 60 52 L 60 82 L 10 82" fill="rgba(59,130,246,0.15)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(35,67,"LVOT","#93c5fd",7)}
+            <path d="M 60 52 Q 62 10 152 10 L 160 52 L 146 52 Q 146 28 104 26 Q 80 26 62 52" fill="rgba(16,185,129,0.18)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(148,32,"LA","#6ee7b7",8)}
+            {DL(80,118,"120–160° · 30–35 cm")}
+          </svg>
+        ),
+        "me-bicaval": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 10 52 Q 8 10 48 8 Q 76 6 78 52 Z" fill="rgba(16,185,129,0.2)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(43,30,"LA","#6ee7b7",10)}
+            {Sep(78,6,78,98,true)}
+            <path d="M 82 52 Q 84 8 118 8 Q 150 10 152 52 L 152 74 Q 150 98 118 98 Q 88 96 82 74 Z" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" strokeWidth="1.5"/>
+            {Tx(118,56,"RA","#fcd34d",10)}
+            <rect x="132" y="2" width="20" height="22" rx="5" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(142,15,"SVC","#a5b4fc",6)}
+            <rect x="132" y="90" width="20" height="22" rx="5" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(142,103,"IVC","#a5b4fc",6)}
+            {DL(80,118,"80–110° · 30–35 cm")}
+          </svg>
+        ),
+        "me-rv-io": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <ellipse cx="38" cy="62" rx="32" ry="26" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" strokeWidth="1.5"/>
+            {Tx(38,64,"RA","#fcd34d",9)}
+            {Ln(68,50,68,76,"#f97316","TV",76,62,6)}
+            <path d="M 68 50 Q 70 18 106 14 Q 136 12 146 40 L 146 80 Q 138 98 108 96 Q 74 92 68 76 Z" fill="rgba(139,92,246,0.2)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(108,58,"RV","#c4b5fd",10)}
+            <path d="M 116 14 Q 126 4 148 6 L 148 18 L 116 18 Z" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Ln(116,14,148,14,"#a78bfa","PV",132,11,6)}
+            {Tx(130,9,"PA","#a5b4fc",6)}
+            {DL(80,118,"60–90° · 30–35 cm")}
+          </svg>
+        ),
+        "me-ao-sax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <circle cx="68" cy="56" r="30" fill="rgba(239,68,68,0.2)" stroke="#ef4444" strokeWidth="2"/>
+            {Tx(68,59,"Asc Ao","#fca5a5",8)}
+            <ellipse cx="122" cy="40" rx="22" ry="15" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(122,43,"SVC","#a5b4fc",7)}
+            <ellipse cx="32" cy="86" rx="22" ry="14" fill="rgba(99,102,241,0.2)" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(32,89,"MPA","#a5b4fc",7)}
+            <path d="M 98 70 Q 130 80 160 70" fill="none" stroke="#6366f1" strokeWidth="8" strokeLinecap="round" opacity="0.25"/>
+            <path d="M 98 70 Q 130 80 160 70" fill="none" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(145,66,"RPA","#a5b4fc",6)}
+            {DL(80,118,"0° · 25–30 cm")}
+          </svg>
+        ),
+        "me-ao-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <rect x="38" y="10" width="84" height="94" rx="42" fill="rgba(239,68,68,0.18)" stroke="#ef4444" strokeWidth="2"/>
+            {Tx(80,58,"Asc Ao","#fca5a5",9)}
+            <path d="M 8 70 Q 80 55 152 70" fill="none" stroke="#6366f1" strokeWidth="8" strokeLinecap="round" opacity="0.25"/>
+            <path d="M 8 70 Q 80 55 152 70" fill="none" stroke="#6366f1" strokeWidth="1.5"/>
+            {Tx(20,66,"RPA","#a5b4fc",6)}
+            {DL(80,118,"90–110° · 25–30 cm")}
+          </svg>
+        ),
+        "tg-basal-sax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <circle cx="80" cy="58" r="46" fill="rgba(59,130,246,0.1)" stroke="#3b82f6" strokeWidth="1.5"/>
+            <path d="M 46 52 Q 80 36 114 52" fill="none" stroke="#ec4899" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M 46 65 Q 58 78 70 72 Q 80 70 90 72 Q 102 78 114 65" fill="none" stroke="#ec4899" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M 46 52 Q 80 36 114 52 L 114 65 Q 102 78 90 72 Q 80 70 70 72 Q 58 78 46 65 Z" fill="rgba(236,72,153,0.1)"/>
+            <line x1="55" y1="46" x2="52" y2="68" stroke="#ec4899" strokeWidth="1" strokeDasharray="2,2"/>
+            <line x1="105" y1="46" x2="108" y2="68" stroke="#ec4899" strokeWidth="1" strokeDasharray="2,2"/>
+            {Tx(36,44,"A1/P1","#ec4899",6)}{Tx(80,38,"A2/P2","#ec4899",6)}{Tx(124,44,"A3/P3","#ec4899",6)}
+            {Tx(80,78,"Ant ↑ Post","#f9a8d4",6)}
+            {DL(80,118,"0° · 40–45 cm")}
+          </svg>
+        ),
+        "tg-mid-sax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <circle cx="72" cy="60" r="42" fill="rgba(59,130,246,0.18)" stroke="#3b82f6" strokeWidth="1.8"/>
+            <circle cx="60" cy="52" r="8" fill="rgba(59,130,246,0.5)" stroke="#93c5fd" strokeWidth="1.5"/>
+            {Tx(60,55,"AL","#bfdbfe",6)}
+            <circle cx="84" cy="70" r="7" fill="rgba(59,130,246,0.5)" stroke="#93c5fd" strokeWidth="1.5"/>
+            {Tx(84,73,"PM","#bfdbfe",6)}
+            <line x1="110" y1="34" x2="114" y2="86" stroke="#2d3f5a" strokeWidth="2"/>
+            <path d="M 110 34 Q 152 48 152 72 Q 148 94 114 86" fill="rgba(139,92,246,0.18)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(136,62,"RV","#c4b5fd",8)}
+            {Tx(72,22,"Ant","#64748b",6)}{Tx(108,38,"AnSep","#64748b",5)}
+            {Tx(108,86,"InSep","#64748b",5)}{Tx(72,100,"Inf","#64748b",6)}
+            {Tx(36,86,"InLat","#64748b",5)}{Tx(36,38,"AnLat","#64748b",5)}
+            {DL(80,118,"0° · 40–45 cm")}
+          </svg>
+        ),
+        "tg-rv-basal": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 18 36 Q 16 82 56 106 Q 80 116 104 100 Q 134 82 142 50 Q 144 24 118 14 Q 90 6 68 16 Q 38 24 18 36 Z" fill="rgba(139,92,246,0.2)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(80,66,"RV","#c4b5fd",12)}
+            {Ln(46,38,114,38,"#f97316","TV",80,35,7)}
+            <line x1="86" y1="58" x2="48" y2="90" stroke="#c4b5fd" strokeWidth="2" strokeLinecap="round" opacity="0.4"/>
+            {Tx(58,82,"Mod. Band","#8b5cf6",6)}
+            {DL(80,118,"0° · 40–45 cm")}
+          </svg>
+        ),
+        "tg-2c": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <ellipse cx="80" cy="22" rx="58" ry="16" fill="rgba(16,185,129,0.2)" stroke="#10b981" strokeWidth="1.5"/>
+            {Tx(80,25,"LA","#6ee7b7",9)}
+            {Ln(22,38,138,38,"#ec4899","MV",80,35,6)}
+            <path d="M 22 38 Q 16 82 52 108 Q 80 120 108 108 Q 142 82 138 38 Z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(80,76,"LV","#93c5fd",11)}
+            <ellipse cx="54" cy="80" rx="9" ry="7" fill="rgba(59,130,246,0.45)" stroke="#93c5fd" strokeWidth="1"/>
+            <ellipse cx="106" cy="80" rx="9" ry="7" fill="rgba(59,130,246,0.45)" stroke="#93c5fd" strokeWidth="1"/>
+            {DL(80,118,"90° · 40–45 cm")}
+          </svg>
+        ),
+        "tg-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 158 46 Q 158 90 120 106 Q 80 116 52 98 Q 16 80 14 58 Q 14 38 52 28 Q 88 18 122 28 Q 150 36 158 46 Z" fill="rgba(59,130,246,0.18)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(80,68,"LV","#93c5fd",10)}
+            {Ln(132,44,158,44,"#f43f5e","AV",145,41,6)}
+            <path d="M 132 44 Q 134 18 150 12 L 162 12 L 162 44" fill="rgba(239,68,68,0.18)" stroke="#ef4444" strokeWidth="1.5"/>
+            {Tx(152,28,"Ao","#fca5a5",7)}
+            <line x1="80" y1="4" x2="80" y2="116" stroke={zoneColor} strokeWidth="1" strokeDasharray="3,2" opacity="0.45"/>
+            {Tx(90,22,"CW ↓",zoneColor,6)}
+            {DL(80,118,"90–120° · 40–45 cm")}
+          </svg>
+        ),
+        "tg-rv-inflow": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <ellipse cx="80" cy="24" rx="58" ry="18" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" strokeWidth="1.5"/>
+            {Tx(80,26,"RA","#fcd34d",9)}
+            {Ln(22,42,138,42,"#f97316","TV",80,39,6)}
+            <path d="M 22 42 Q 16 84 54 108 Q 80 118 106 108 Q 142 84 138 42 Z" fill="rgba(139,92,246,0.2)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(80,80,"RV","#c4b5fd",11)}
+            <line x1="62" y1="42" x2="55" y2="78" stroke="#8b5cf6" strokeWidth="1" opacity="0.5"/>
+            <line x1="98" y1="42" x2="105" y2="78" stroke="#8b5cf6" strokeWidth="1" opacity="0.5"/>
+            {DL(80,118,"100–120° · 40–45 cm")}
+          </svg>
+        ),
+        "dtg-lax": (
+          <svg viewBox={vb} style={{width:"100%",height:h}}>
+            {bg}
+            <path d="M 52 10 Q 56 2 80 2 Q 104 2 108 10 L 108 40 Q 104 48 80 50 Q 56 48 52 40 Z" fill="rgba(239,68,68,0.2)" stroke="#ef4444" strokeWidth="1.5"/>
+            {Tx(80,28,"Asc Ao","#fca5a5",7)}
+            {Ln(52,42,108,42,"#f43f5e","AV",80,40,7)}
+            <path d="M 42 48 L 42 66 Q 42 68 80 68 Q 118 68 118 66 L 118 48" fill="rgba(59,130,246,0.08)" stroke="#2d3f5a" strokeWidth="1" strokeDasharray="2,2"/>
+            {Tx(80,60,"LVOT","#475569",6)}
+            <path d="M 42 66 Q 32 92 54 110 Q 80 120 106 110 Q 128 92 118 66 Z" fill="rgba(59,130,246,0.2)" stroke="#3b82f6" strokeWidth="1.5"/>
+            {Tx(80,92,"LV","#93c5fd",10)}
+            <ellipse cx="24" cy="60" rx="18" ry="13" fill="rgba(139,92,246,0.15)" stroke="#8b5cf6" strokeWidth="1.5"/>
+            {Tx(24,63,"RV","#c4b5fd",7)}
+            <line x1="80" y1="4" x2="80" y2="118" stroke={zoneColor} strokeWidth="1.5" strokeDasharray="3,2" opacity="0.55"/>
+            {Tx(96,50,"⟵ CW",zoneColor,6)}
+            {DL(80,118,"0–20° · 45–50 cm")}
+          </svg>
+        ),
+      };
+
+      return V[viewId] || (
+        <svg viewBox={vb} style={{width:"100%",height:h}}>
+          {bg}
+          <text x="80" y="60" textAnchor="middle" fill="#334155" fontSize="9" fontFamily="monospace">–</text>
+        </svg>
+      );
+    }
+
+    function ViewCard({ view, meta, selected, onClick }) {
+      const [hov, setHov] = useState(false);
+      return (
+        <div onClick={onClick} onMouseEnter={()=>setHov(true)} onMouseLeave={()=>setHov(false)} style={{
+          background: selected ? `linear-gradient(145deg,${meta.color}18,${meta.color}06)` : hov ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.025)",
+          border:`1px solid ${selected?meta.color:hov?meta.color+"55":"rgba(255,255,255,0.07)"}`,
+          borderRadius:8, overflow:"hidden", cursor:"pointer", transition:"all 0.18s ease",
+          boxShadow:selected?`0 0 24px ${meta.glow}`:hov?`0 0 12px ${meta.glow}`:"none",
+          transform:hov&&!selected?"translateY(-1px)":"none",
+        }}>
+          <div style={{height:110,background:"#060e1c",position:"relative"}}>
+            <ViewSVG viewId={view.id} zoneColor={meta.color} h={110}/>
+            <div style={{position:"absolute",top:5,left:6,padding:"2px 6px",borderRadius:3,background:meta.color+"22",border:`1px solid ${meta.color}44`,color:meta.color,fontSize:7,fontFamily:"monospace",letterSpacing:1}}>{view.zone}</div>
+            {selected && <div style={{position:"absolute",top:5,right:6,width:7,height:7,borderRadius:"50%",background:meta.color,boxShadow:`0 0 6px ${meta.color}`}}/>}
+          </div>
+          <div style={{padding:"8px 10px 10px"}}>
+            <div style={{color:"#f1f5f9",fontSize:11,fontWeight:"bold",letterSpacing:0.4,lineHeight:1.3,marginBottom:5}}>{view.name}</div>
+            <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+              <span style={{padding:"1px 5px",borderRadius:3,fontSize:8,background:"rgba(99,102,241,0.15)",color:"#a5b4fc",border:"1px solid rgba(99,102,241,0.25)",fontFamily:"monospace"}}>{view.angle}</span>
+              <span style={{padding:"1px 5px",borderRadius:3,fontSize:8,background:"rgba(255,255,255,0.04)",color:"#64748b",fontFamily:"monospace"}}>{view.depth} cm</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function DetailPanel({ view, meta, onClose }) {
+      return (
+        <div style={{borderLeft:`1px solid ${meta.color}25`,background:"#080e1e",padding:"24px 20px",overflowY:"auto",height:"calc(100vh - 108px)",position:"sticky",top:108}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+            <div>
+              <div style={{fontSize:8,color:meta.color,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>{meta.label} · {view.depth} cm</div>
+              <h2 style={{margin:0,fontSize:15,color:"#f1f5f9",letterSpacing:0.8,fontFamily:"monospace"}}>{view.name}</h2>
+            </div>
+            <button onClick={onClose} style={{background:"none",border:"1px solid rgba(255,255,255,0.1)",color:"#64748b",cursor:"pointer",borderRadius:4,padding:"3px 8px",fontSize:12}}>✕</button>
+          </div>
+          <div style={{height:180,background:"#060d1f",borderRadius:8,marginBottom:16,border:`1px solid ${meta.color}22`,overflow:"hidden"}}>
+            <ViewSVG viewId={view.id} zoneColor={meta.color} h={180}/>
+          </div>
+          <div style={{display:"flex",gap:8,marginBottom:16}}>
+            <div style={{flex:1,padding:"10px 12px",borderRadius:6,background:"rgba(99,102,241,0.1)",border:"1px solid rgba(99,102,241,0.2)",textAlign:"center"}}>
+              <div style={{fontSize:8,color:"#64748b",letterSpacing:2,marginBottom:3}}>OMNIPLANE</div>
+              <div style={{fontSize:14,fontWeight:"bold",color:"#a5b4fc",fontFamily:"monospace"}}>{view.angle}</div>
+            </div>
+            <div style={{flex:1,padding:"10px 12px",borderRadius:6,background:meta.color+"12",border:`1px solid ${meta.color}30`,textAlign:"center"}}>
+              <div style={{fontSize:8,color:"#64748b",letterSpacing:2,marginBottom:3}}>DEPTH</div>
+              <div style={{fontSize:14,fontWeight:"bold",color:meta.color,fontFamily:"monospace"}}>{view.depth} cm</div>
+            </div>
+          </div>
+          <div style={{marginBottom:14}}>
+            <div style={{fontSize:8,color:"#475569",letterSpacing:2,marginBottom:8,paddingBottom:4,borderBottom:"1px solid rgba(255,255,255,0.04)"}}>STRUCTURES VISUALIZED</div>
+            {view.structures.map((s,i) => (
+              <div key={i} style={{display:"flex",alignItems:"center",gap:7,padding:"4px 0",borderBottom:"1px solid rgba(255,255,255,0.03)",fontSize:11,color:"#cbd5e1",fontFamily:"monospace"}}>
+                <div style={{width:3,height:3,borderRadius:"50%",background:meta.color,flexShrink:0}}/>
+                {s}
+              </div>
+            ))}
+          </div>
+          <div>
+            <div style={{fontSize:8,color:"#475569",letterSpacing:2,marginBottom:8,paddingBottom:4,borderBottom:"1px solid rgba(255,255,255,0.04)"}}>CLINICAL APPLICATIONS</div>
+            <div style={{padding:"10px 12px",background:"rgba(255,255,255,0.025)",borderRadius:6,border:`1px solid ${meta.color}18`,fontSize:11,color:"#94a3b8",lineHeight:1.7,fontFamily:"monospace"}}>{view.clinicalUse}</div>
+          </div>
+        </div>
+      );
+    }
+
+    function DepthRuler({ activeZone, setActiveZone }) {
+      const zones = [{id:"UE",from:20,to:25},{id:"ME",from:30,to:35},{id:"TG",from:40,to:45},{id:"DTG",from:45,to:50}];
+      const MIN=18, MAX=52, H=340;
+      const pct = cm => ((cm-MIN)/(MAX-MIN))*H;
+      return (
+        <div style={{width:64,flexShrink:0,padding:"20px 0 0 14px",position:"sticky",top:108,alignSelf:"flex-start",zIndex:10}}>
+          <div style={{fontSize:7,color:"#334155",letterSpacing:2,marginBottom:8,textAlign:"center"}}>DEPTH<br/>cm</div>
+          <div style={{position:"relative",height:H,marginLeft:20}}>
+            <div style={{position:"absolute",left:8,top:0,bottom:0,width:1,background:"rgba(255,255,255,0.06)"}}/>
+            {[20,25,30,35,40,45,50].map(cm => (
+              <div key={cm} style={{position:"absolute",top:pct(cm)-5,right:0,display:"flex",alignItems:"center",gap:4}}>
+                <div style={{width:8,height:1,background:"rgba(255,255,255,0.12)"}}/>
+                <span style={{fontSize:7,color:"#475569",fontFamily:"monospace"}}>{cm}</span>
+              </div>
+            ))}
+            {zones.map(z => {
+              const meta = ZONE_META[z.id];
+              const active = activeZone===z.id;
+              return (
+                <div key={z.id} onClick={()=>setActiveZone(active?"ALL":z.id)}
+                  style={{position:"absolute",left:0,top:pct(z.from),height:pct(z.to)-pct(z.from),width:9,borderRadius:3,background:active?meta.color:meta.color+"44",cursor:"pointer",transition:"all 0.2s",boxShadow:active?`0 0 8px ${meta.color}`:"none"}}
+                  title={`${z.id}: ${meta.label}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [activeZone, setActiveZone] = useState("ALL");
+      const [selectedView, setSelectedView] = useState(null);
+      const filtered = activeZone==="ALL" ? VIEWS : VIEWS.filter(v=>v.zone===activeZone);
+
+      return (
+        <div style={{background:"#060d1f",minHeight:"100vh",color:"#e2e8f0",fontFamily:"'Courier New',monospace"}}>
+          {/* Header */}
+          <header style={{background:"linear-gradient(90deg,#070e20,#0a1630)",borderBottom:"1px solid rgba(34,211,238,0.15)",padding:"14px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:100}}>
+            <div>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                <div style={{width:6,height:6,borderRadius:"50%",background:"#22d3ee",boxShadow:"0 0 8px #22d3ee"}}/>
+                <span style={{fontSize:9,color:"#22d3ee",letterSpacing:3,textTransform:"uppercase"}}>Transesophageal Echocardiography</span>
+              </div>
+              <h1 style={{margin:0,fontSize:18,fontWeight:"bold",letterSpacing:2,color:"#f8fafc",fontFamily:"monospace"}}>TEE CROSS-SECTION ATLAS</h1>
+            </div>
+            <div style={{textAlign:"right"}}>
+              <div style={{fontSize:9,color:"#475569",fontFamily:"monospace"}}>SCA / ASE Standard Views</div>
+              <div style={{fontSize:10,color:"#22d3ee",fontFamily:"monospace",marginTop:2}}>19 Windows · All Depths</div>
+            </div>
+          </header>
+
+          {/* Zone Filter */}
+          <div style={{padding:"10px 24px",background:"rgba(255,255,255,0.015)",borderBottom:"1px solid rgba(255,255,255,0.04)",display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",position:"sticky",top:60,zIndex:99}}>
+            <span style={{fontSize:8,color:"#334155",letterSpacing:2,marginRight:4}}>ZONE FILTER</span>
+            {["ALL","UE","ME","TG","DTG"].map(z => {
+              const meta = z==="ALL" ? null : ZONE_META[z];
+              const active = activeZone===z;
+              return (
+                <button key={z} onClick={()=>setActiveZone(z)} style={{padding:"5px 12px",borderRadius:4,border:`1px solid ${active?(meta?.color||"#64748b"):"rgba(255,255,255,0.08)"}`,background:active?(meta?.color||"#64748b")+"18":"transparent",color:active?(meta?.color||"#e2e8f0"):"#4b5563",fontSize:9,fontFamily:"monospace",cursor:"pointer",letterSpacing:1,transition:"all 0.15s"}}>
+                  {z==="ALL" ? "ALL VIEWS" : `${z} · ${meta.depth}`}
+                </button>
+              );
+            })}
+            <span style={{marginLeft:"auto",fontSize:8,color:"#1e2d45",fontFamily:"monospace"}}>{filtered.length} views shown</span>
+          </div>
+
+          {/* Body */}
+          <div style={{display:"flex"}}>
+            <DepthRuler activeZone={activeZone} setActiveZone={setActiveZone}/>
+
+            <div style={{flex:1,padding:"20px 20px 40px",minWidth:0}}>
+              {(activeZone==="ALL" ? ["UE","ME","TG","DTG"] : [activeZone]).map(zone => {
+                const zoneViews = filtered.filter(v=>v.zone===zone);
+                if (!zoneViews.length) return null;
+                const meta = ZONE_META[zone];
+                return (
+                  <div key={zone} style={{marginBottom:32}}>
+                    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,paddingBottom:8,borderBottom:`1px solid ${meta.color}20`}}>
+                      <div style={{width:3,height:22,background:meta.color,borderRadius:2}}/>
+                      <span style={{color:meta.color,fontWeight:"bold",fontSize:12,letterSpacing:2,fontFamily:"monospace"}}>{zone}</span>
+                      <span style={{color:"#4b5563",fontSize:10,fontFamily:"monospace"}}>{meta.label}</span>
+                      <div style={{marginLeft:"auto",padding:"2px 8px",borderRadius:20,border:`1px solid ${meta.color}35`,color:meta.color,fontSize:8,letterSpacing:1,fontFamily:"monospace"}}>{meta.depth}</div>
+                    </div>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(168px,1fr))",gap:10}}>
+                      {zoneViews.map(view => (
+                        <ViewCard key={view.id} view={view} meta={meta} selected={selectedView?.id===view.id}
+                          onClick={()=>setSelectedView(selectedView?.id===view.id ? null : view)}/>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {selectedView && (
+              <div style={{width:320,flexShrink:0}}>
+                <DetailPanel view={selectedView} meta={ZONE_META[selectedView.zone]} onClose={()=>setSelectedView(null)}/>
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <footer style={{padding:"10px 24px",borderTop:"1px solid rgba(255,255,255,0.04)",display:"flex",gap:14,flexWrap:"wrap",fontSize:8,fontFamily:"monospace",background:"#060d1f"}}>
+            <span style={{color:"#1e2d45",marginRight:4}}>CHAMBER KEY:</span>
+            {[["LV","#3b82f6"],["RV","#8b5cf6"],["LA","#10b981"],["RA","#f59e0b"],["Ao/LVOT","#ef4444"],["PA","#6366f1"],["MV","#ec4899"],["TV","#f97316"],["AV","#f43f5e"]].map(([lbl,col]) => (
+              <div key={lbl} style={{display:"flex",alignItems:"center",gap:4}}>
+                <div style={{width:7,height:7,borderRadius:2,background:col}}/>
+                <span style={{color:"#334155"}}>{lbl}</span>
+              </div>
+            ))}
+            <span style={{marginLeft:"auto",color:"#1e2d45"}}>Click any card → detail panel</span>
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+  </script>
+</body>
+</html>
